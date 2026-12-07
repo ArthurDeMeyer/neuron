@@ -12,9 +12,11 @@ import './styles.css';
 import App from './App';
 import { ToastProvider } from './components/ui';
 import { startSync } from './lib/sync';
+import { initGemini } from './lib/gemini';
 
 registerSW({ immediate: true });
 startSync();
+initGemini();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

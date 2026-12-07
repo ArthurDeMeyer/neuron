@@ -4,6 +4,7 @@ import { parseCSV, toCSV } from '../lib/csv';
 import * as store from '../lib/store';
 import { currentEmail, signIn, signOut, syncConfigured, syncNow } from '../lib/sync';
 import { useSyncStatus } from '../lib/hooks';
+import { connectGemini, disconnectGemini, getGeminiKey, getGeminiModel, listModels, setGeminiModel } from '../lib/gemini';
 import { ConfirmButton, Modal, useToast } from './ui';
 
 /* ---------- carte : création / modification ---------- */
@@ -228,6 +229,8 @@ export function SettingsDialog({ settings, onClose }: { settings: Settings; onCl
         )}
       </div>
 
+      <GeminiSection />
+
       <div className="fld">
         <span className="lab">Sauvegarde</span>
         <div className="row">
@@ -242,5 +245,55 @@ export function SettingsDialog({ settings, onClose }: { settings: Settings; onCl
         <button className="btn pri" onClick={() => void save()}>Enregistrer</button>
       </div>
     </Modal>
+  );
+}
+
+/* ---------- correction par IA (Gemini, clé personnelle) ---------- */
+function GeminiSection() {
+  const toast = useToast();
+  const [has, setHas] = useState(!!getGeminiKey());
+  const [key, setKey] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [model, setModel] = useState(getGeminiModel());
+  const [models, setModels] = useState<string[]>([]);
+
+  const connect = async () => {
+    if (!key.trim()) return;
+    setBusy(true);
+    try {
+      const r = await connectGemini(key);
+      setHas(true); setKey(''); setModel(r.model); setModels(r.models);
+      toast('Correction IA activée');
+    } catch (e) { toast(e instanceof Error ? e.message : 'Clé invalide'); }
+    setBusy(false);
+  };
+  const loadModels = async () => { try { setModels(await listModels(getGeminiKey())); } catch (e) { toast(e instanceof Error ? e.message : 'Erreur'); } };
+
+  return (
+    <div className="fld">
+      <span className="lab">Correction par IA (Gemini)</span>
+      {!has ? (
+        <>
+          <span className="hint">Colle ta clé API Gemini (gratuite sur <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" style={{ color: 'var(--primary-ink)' }}>Google AI Studio</a>). Elle reste uniquement sur cet appareil : ni dans le code, ni synchronisée. À refaire sur chaque appareil.</span>
+          <form className="row" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
+            <input className="in" style={{ flex: '1 1 220px' }} type="password" autoComplete="off" spellCheck={false} placeholder="Clé API Gemini" aria-label="Clé API Gemini" value={key} onChange={(e) => setKey(e.target.value)} />
+            <button className="btn pri" type="submit" disabled={busy || !key.trim()}>{busy ? 'Vérification…' : 'Activer'}</button>
+          </form>
+        </>
+      ) : (
+        <>
+          <div className="row">
+            <span className="hint" style={{ flex: 1 }}>Activée sur cet appareil. Tes réponses écrites sont envoyées à Google pour être corrigées (sur l’offre gratuite, Google peut s’en servir pour améliorer ses modèles).</span>
+          </div>
+          <div className="row">
+            <select className="in" style={{ flex: '1 1 220px' }} aria-label="Modèle Gemini" value={model} onFocus={() => { if (!models.length) void loadModels(); }}
+              onChange={(e) => { setModel(e.target.value); setGeminiModel(e.target.value); }}>
+              {[...new Set([model, ...models])].map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+            <button className="btn sm danger" onClick={() => { disconnectGemini(); setHas(false); toast('Clé supprimée de cet appareil'); }}>Retirer la clé</button>
+          </div>
+        </>
+      )}
+    </div>
   );
 }

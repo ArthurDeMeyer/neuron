@@ -1,6 +1,6 @@
 # Neuron
 
-**Révise tes cours avec le rappel actif et la répétition espacée.** Neuron est une app de fiches en français, installable sur téléphone et PC (PWA), qui fonctionne hors ligne et se synchronise entre tes appareils. 100 % gratuite : pas d'abonnement, pas de clé API.
+**Révise tes cours avec le rappel actif et la répétition espacée.** Neuron est une app de fiches en français, installable sur téléphone et PC (PWA), qui fonctionne hors ligne et se synchronise entre tes appareils. 100 % gratuite : pas d'abonnement. La correction par IA est facultative, avec ta propre clé Gemini gratuite.
 
 Conçue par un technicien systèmes & réseaux en alternance pour réviser l'admin sys, le réseau et la cyber (LPIC-1, CCNA, Active Directory…), mais elle marche pour n'importe quelle matière.
 
@@ -76,9 +76,16 @@ Donne ton cours (PDF) à Claude ou à un autre assistant avec cette consigne, pu
 
 > À partir de ce cours, crée des fiches de révision au format CSV `question;réponse;matière;type;explication` (séparateur point-virgule, champs entre guillemets). Une notion par fiche, pas de question oui/non. Environ 60 % de type `question`, 25 % `explique`, 15 % `scenario`. Commandes et ports entre backticks. Dans chaque réponse, mets 2 à 5 notions clés en **gras** (avec des doubles astérisques). Uniquement ce qui est dans le cours.
 
-## Brancher une IA plus tard (facultatif)
+## Correction par IA avec Gemini (facultatif, gratuit)
 
-Tout est prêt dans [`src/lib/ai.ts`](src/lib/ai.ts) : une interface `AiProvider` (correction de réponse, génération de fiches) à implémenter, par exemple via une fonction serveur qui garde la clé API secrète, ou un modèle local avec Ollama. Rien n'est appelé tant qu'aucun fournisseur n'est enregistré.
+Neuron peut faire corriger ta réponse écrite par Google Gemini : verdict (juste, partiel, faux), ce qui manque, points clés couverts et note suggérée. Sans clé ou hors ligne, la checklist des points clés prend le relais.
+
+1. Crée une clé gratuite sur [Google AI Studio](https://aistudio.google.com/apikey).
+2. Dans Neuron : **Réglages › Correction par IA (Gemini)**, colle la clé puis **Activer**. Neuron vérifie la clé et choisit un modèle Flash rapide (modifiable).
+
+La clé est **apportée par l'utilisateur** : elle reste dans le stockage local de l'appareil, n'est jamais dans le code, ni dans les secrets du dépôt, ni synchronisée. Les appels partent directement du navigateur vers l'API Gemini. Sur l'offre gratuite, les quotas sont limités (erreur 429 au-delà) et Google peut utiliser les contenus envoyés pour améliorer ses produits.
+
+Le point d'extension [`src/lib/ai.ts`](src/lib/ai.ts) permet d'ajouter d'autres fournisseurs (modèle local Ollama, autre API).
 
 ## Stack
 

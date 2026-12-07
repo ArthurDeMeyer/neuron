@@ -6,6 +6,7 @@ import { isNew, preview } from '../lib/srs';
 import { fmtDays } from '../lib/dates';
 import { extractKeywords, matchAnswer } from '../lib/match';
 import * as store from '../lib/store';
+import { getAiProvider, onAiProvider, type AiVerdict } from '../lib/ai';
 import { Icon, Rich } from '../components/ui';
 
 interface Hist { i: number; queue: string[]; done: number; fails: number; prev: Card; logId?: string }
@@ -42,8 +43,24 @@ export function Review({ data, initialQueue, mode, onExit, onStats }: { data: Da
   const points = useMemo(() => (card && openEnded ? extractKeywords(card.a).list : []), [card, openEnded]);
   const [checked, setChecked] = useState<string[]>([]);
   useEffect(() => { if (shown && openEnded) setChecked(match ? match.found : []); }, [shown, card?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Correction par IA (si une clé est branchée) : lancée automatiquement quand une réponse écrite est révélée
+  const [provider, setProvider] = useState(getAiProvider);
+  useEffect(() => onAiProvider(() => setProvider(getAiProvider())), []);
+  const [ai, setAi] = useState<null | 'wait' | AiVerdict | { error: string }>(null);
+  useEffect(() => {
+    if (!shown || !card || !typed.trim() || !provider?.gradeAnswer) return;
+    if (!navigator.onLine) { setAi({ error: 'Hors ligne : correction IA indisponible, utilise la checklist.' }); return; }
+    const ctl = new AbortController();
+    setAi('wait');
+    provider.gradeAnswer({ q: card.q, expected: card.a, typed, type: card.t, keyPoints: extractKeywords(card.a).list, explanation: card.x }, ctl.signal)
+      .then((v) => { setAi(v); if (openEnded) setChecked(v.covered); })
+      .catch((e) => { if ((e as Error)?.name !== 'AbortError') setAi({ error: (e as Error)?.message || 'Correction IA indisponible.' }); });
+    return () => ctl.abort();
+  }, [shown, card?.id, provider]); // eslint-disable-line react-hooks/exhaustive-deps
+  const aiOk = ai && ai !== 'wait' && 'verdict' in ai ? ai : null;
+
   const toGrade = (r: number) => (r >= 0.85 ? 3 : r >= 0.5 ? 2 : 1);
-  const suggested = openEnded
+  const suggested = aiOk ? aiOk.suggestedGrade : openEnded
     ? (points.length >= 2 ? toGrade(checked.length / points.length) : -1)
     : (match && match.keywords.length >= 2 ? toGrade(match.ratio) : -1);
 
@@ -60,7 +77,7 @@ export function Review({ data, initialQueue, mode, onExit, onStats }: { data: Da
     const q = [...queue];
     if (g === 1) { q.splice(Math.min(q.length, idx + 4), 0, card.id); setFails((f) => f + 1); }
     else setDone((d) => d + 1);
-    setQueue(q); setI(idx + 1); setShown(false); setTyped('');
+    setQueue(q); setI(idx + 1); setShown(false); setTyped(''); setAi(null);
     busy.current = false;
   }, [card, shown, idx, queue, done, fails, practice, data.settings.retention]);
 
@@ -139,6 +156,15 @@ export function Review({ data, initialQueue, mode, onExit, onStats }: { data: Da
             <>
               {typed.trim() && <div className="block"><span className="lbl">Ta réponse</span>{typed}</div>}
               <div className="block answer"><span className="lbl">Réponse attendue</span><Rich text={card.a} /></div>
+              {ai === 'wait' && <div className="block ai" aria-live="polite"><span className="lbl">Correction IA</span><span className="hint">Gemini relit ta réponse…</span></div>}
+              {aiOk && (
+                <div className={`block ai ${aiOk.verdict}`} aria-live="polite">
+                  <span className="lbl">Correction IA · {aiOk.verdict === 'juste' ? 'Juste' : aiOk.verdict === 'partiel' ? 'Partiellement juste' : 'À revoir'}</span>
+                  {aiOk.feedback}
+                  {aiOk.missing.length > 0 && <ul>{aiOk.missing.map((m) => <li key={m}>{m}</li>)}</ul>}
+                </div>
+              )}
+              {ai && ai !== 'wait' && 'error' in ai && <div className="hint">{ai.error}</div>}
               {openEnded && points.length > 0 && (
                 <div className="kw">
                   <span className="lbl">Points clés : coche ceux que tu as couverts, même avec tes mots</span>
@@ -183,7 +209,7 @@ export function Review({ data, initialQueue, mode, onExit, onStats }: { data: Da
               </button>
             ))}
           </div>
-          <div className="sugtxt">{suggested > 0 ? `Note suggérée : ${GRADES[suggested - 1].label}. C’est toi qui décides.` : 'Note-toi honnêtement : Raté si tu as dû deviner.'}</div>
+          <div className="sugtxt">{suggested > 0 ? `Note suggérée${aiOk ? ' par l’IA' : ''} : ${GRADES[suggested - 1].label}. C’est toi qui décides.` : 'Note-toi honnêtement : Raté si tu as dû deviner.'}</div>
           <div className="keys">Touches 1 à 4 · Ctrl+Z pour annuler</div>
         </>
       )}
