@@ -30,13 +30,14 @@ Sans configuration, Neuron stocke tout dans le navigateur (IndexedDB). Pense à 
 1. Crée un compte sur [supabase.com](https://supabase.com) puis un projet (offre gratuite).
 2. Dans **SQL Editor**, colle le contenu de [`supabase/schema.sql`](supabase/schema.sql) et clique sur **Run**.
 3. Dans **Authentication › URL Configuration**, mets l'adresse de ton app (ex. `https://arthurdemeyer.github.io/neuron/`) dans *Site URL* et *Redirect URLs*.
-4. Dans **Project Settings › API**, copie l'URL du projet et la clé `anon` publique.
+4. Dans **Project Settings › API Keys**, copie l'URL du projet et la clé publique (`publishable` ou `anon`). Jamais la clé `secret` ni `service_role`.
 5. En local, crée un fichier `.env.local` (voir `.env.example`). Pour GitHub Pages, mets les mêmes valeurs en secrets (voir plus bas) :
    ```
    VITE_SUPABASE_URL=https://xxxxxxxx.supabase.co
    VITE_SUPABASE_ANON_KEY=ta-cle-anon
    ```
-6. Dans l'app : **Réglages › Recevoir un lien de connexion**, sur chaque appareil, avec le même e-mail.
+6. Dans **Authentication › Emails › Magic Link**, ajoute le code au modèle de mail, par exemple `<p>Ton code Neuron : <b>{{ .Token }}</b></p>`. Indispensable pour l'app installée sur l'écran d'accueil d'un iPhone : elle ne partage pas sa connexion avec Safari, donc il faut taper le code dans l'app plutôt que cliquer sur le lien.
+7. Dans l'app : **Réglages › Recevoir un code de connexion**, sur chaque appareil (dans l'app installée), avec le même e-mail.
 
 La clé `anon` est faite pour être publique : la sécurité repose sur les règles RLS du schéma (chacun ne voit que ses données). Sur l'offre gratuite, un projet Supabase inactif 7 jours est mis en pause : il se relance en un clic depuis le tableau de bord.
 

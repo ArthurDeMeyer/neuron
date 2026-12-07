@@ -115,5 +115,10 @@ export async function signIn(email: string) {
   const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin + import.meta.env.BASE_URL } });
   if (error) throw error;
 }
+export async function verifyCode(email: string, code: string) {
+  if (!supabase) throw new Error('Synchro non configurée.');
+  const { error } = await supabase.auth.verifyOtp({ email, token: code, type: 'email' });
+  if (error) throw new Error(/expired|invalid/i.test(error.message) ? 'Code incorrect ou expiré. Redemande un code.' : error.message);
+}
 export async function signOut() { await supabase?.auth.signOut(); }
 export const currentEmail = () => session?.user.email ?? null;

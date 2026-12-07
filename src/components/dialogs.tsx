@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { CARD_TYPES, COLORS, type Card, type CardType, type Deck, type Settings } from '../lib/db';
 import { parseCSV, toCSV } from '../lib/csv';
 import * as store from '../lib/store';
-import { currentEmail, signIn, signOut, syncConfigured, syncNow } from '../lib/sync';
+import { currentEmail, signIn, signOut, syncConfigured, syncNow, verifyCode } from '../lib/sync';
 import { useSyncStatus } from '../lib/hooks';
 import { connectGemini, disconnectGemini, getGeminiKey, getGeminiModel, listModels, setGeminiModel } from '../lib/gemini';
 import { ConfirmButton, Modal, useToast } from './ui';
@@ -183,6 +183,8 @@ export function SettingsDialog({ settings, onClose }: { settings: Settings; onCl
   const [retention, setRetention] = useState(settings.retention);
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
 
   const save = async () => {
     await store.saveSettings({ newPerDay: Math.max(0, Math.min(500, Math.round(newPerDay) || 0)), typeAnswer, retention });
@@ -215,10 +217,17 @@ export function SettingsDialog({ settings, onClose }: { settings: Settings; onCl
         <span className="lab">Synchro téléphone / PC</span>
         {!syncConfigured && <div className="preview">Synchro non configurée : tes fiches restent sur cet appareil. Voir le README pour brancher Supabase (gratuit).</div>}
         {syncConfigured && sync.state === 'signed-out' && (sent
-          ? <div className="preview">Lien envoyé à {email}. Ouvre-le sur cet appareil pour te connecter.</div>
+          ? <form style={{ display: "grid", gap: 8, justifyItems: "start" }} onSubmit={async (e) => { e.preventDefault(); setBusy(true); try { await verifyCode(email.trim(), code.replace(/\D/g, '')); toast('Connecté'); } catch (err) { toast(err instanceof Error ? err.message : 'Code refusé'); } finally { setBusy(false); } }}>
+              <span className="hint">Mail envoyé à {email}. Tape ici le code reçu (pratique depuis l’app installée sur l’écran d’accueil), ou clique sur le lien si tu es dans le navigateur.</span>
+              <div className="row" style={{ width: '100%' }}>
+                <input className="in" style={{ flex: '1 1 160px', fontFamily: 'var(--mono)', letterSpacing: '.2em' }} inputMode="numeric" autoComplete="one-time-code" placeholder="Code" aria-label="Code reçu par mail" value={code} onChange={(e) => setCode(e.target.value)} />
+                <button className="btn pri" type="submit" disabled={busy || code.replace(/\D/g, '').length < 6}>Valider</button>
+              </div>
+              <button type="button" className="btn sm ghost" onClick={() => { setSent(false); setCode(''); }}>Changer d’adresse ou renvoyer</button>
+            </form>
           : <form className="row" onSubmit={async (e) => { e.preventDefault(); try { await signIn(email.trim()); setSent(true); } catch (err) { toast(err instanceof Error ? err.message : 'Envoi impossible'); } }}>
               <input className="in" style={{ flex: '1 1 220px' }} type="email" required placeholder="ton@email.fr" aria-label="Adresse e-mail" value={email} onChange={(e) => setEmail(e.target.value)} />
-              <button className="btn pri" type="submit">Recevoir un lien de connexion</button>
+              <button className="btn pri" type="submit">Recevoir un code de connexion</button>
             </form>)}
         {syncConfigured && sync.state !== 'signed-out' && (
           <div className="row">
