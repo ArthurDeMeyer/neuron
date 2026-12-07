@@ -36,7 +36,9 @@ export function Review({ data, initialQueue, mode, onExit, onStats }: { data: Da
 
   const match = useMemo(() => (shown && card && typed.trim() ? matchAnswer(card.a, typed) : null), [shown, card, typed]);
   const intervals = useMemo(() => (card && !practice ? preview(card, data.settings.retention) : null), [card, practice, data.settings.retention]);
-  const suggested = match && match.keywords.length >= 2 ? (match.ratio >= 0.85 ? 3 : match.ratio >= 0.5 ? 2 : 1) : -1;
+  // Suggestion de note seulement pour les questions précises : pour Explique/Scénario, c'est l'apprenant qui juge
+  const openEnded = card?.t === 'explain' || card?.t === 'scenario';
+  const suggested = match && !openEnded && match.keywords.length >= 2 ? (match.ratio >= 0.85 ? 3 : match.ratio >= 0.5 ? 2 : 1) : -1;
 
   useEffect(() => { if (!shown && matchMedia('(hover: hover)').matches) tyRef.current?.focus({ preventScroll: true }); }, [idx, shown]);
 
@@ -132,16 +134,24 @@ export function Review({ data, initialQueue, mode, onExit, onStats }: { data: Da
             <>
               {typed.trim() && <div className="mine"><span className="lbl">Ta réponse</span>{typed}</div>}
               <div className="aa"><span className="lbl">Réponse attendue</span><Rich text={card.a} /></div>
-              {match && match.keywords.length > 0 && (
+              {match && match.keywords.length > 0 && (openEnded ? (
                 <div className="kw">
-                  <b>{match.found.length} mot{match.found.length > 1 ? 's' : ''}-clé{match.found.length > 1 ? 's' : ''} sur {match.keywords.length}</b> retrouvé{match.found.length > 1 ? 's' : ''}
+                  <b>Points clés à vérifier</b>
+                  <div className="hint" style={{ marginTop: 2 }}>As-tu parlé de ces notions, même avec tes mots ? C’est toi qui juges.</div>
+                  <div className="pills">
+                    {match.keywords.map((k) => <span key={k} className={`pill ${match.found.includes(k) ? 'ok' : 'todo'}`}>{match.found.includes(k) ? '✓ ' : ''}{k}</span>)}
+                  </div>
+                </div>
+              ) : (
+                <div className="kw">
+                  <b>Mots-clés repérés : {match.found.length} sur {match.keywords.length}</b>
                   <div className="pills">
                     {match.found.map((k) => <span key={'f' + k} className="pill ok">{k}</span>)}
-                    {match.missing.map((k) => <span key={'m' + k} className="pill ko" aria-label={`manquant : ${k}`}>{k}</span>)}
+                    {match.missing.map((k) => <span key={'m' + k} className="pill ko" aria-label={`absent : ${k}`}>{k}</span>)}
                   </div>
-                  {match.missing.length > 0 && <div className="hint" style={{ marginTop: 6 }}>Comparaison automatique : si tu l’as dit avec d’autres mots, c’est toi qui juges.</div>}
+                  {match.missing.length > 0 && <div className="hint" style={{ marginTop: 6 }}>Comparaison automatique, sans IA : si tu l’as dit avec d’autres mots, c’est toi qui juges.</div>}
                 </div>
-              )}
+              ))}
               {card.x && <div className="why"><span className="lbl">Pour comprendre</span><Rich text={card.x} /></div>}
             </>
           )}

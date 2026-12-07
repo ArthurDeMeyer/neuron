@@ -7,7 +7,7 @@ Conçue par un technicien systèmes & réseaux en alternance pour réviser l'adm
 ## Ce qui fait progresser (et pas juste stocker des cartes)
 
 - **Rappel actif** : tu écris ta réponse *avant* de voir la correction.
-- **Correction sans IA** : Neuron repère les mots-clés de la réponse attendue (ports, commandes, termes techniques) et te montre ceux que tu as trouvés ou oubliés. Tout se calcule sur l'appareil.
+- **Correction sans IA** : Neuron repère les notions clés de la réponse attendue (termes en gras, ports, commandes, sigles) et te montre celles que tu as citées, en tenant compte des pluriels et de quelques synonymes (poste ≈ ordinateur). Pour les cartes Explique et Scénario, c'est une liste de points à vérifier, sans score : c'est toi qui juges.
 - **Répétition espacée FSRS** : l'algorithme moderne (celui d'Anki depuis 23.10) planifie chaque carte au moment où tu allais l'oublier. Objectif de mémorisation réglable (90 % par défaut).
 - **3 types de cartes** : *Question* (fait précis), *Explique* (reformuler un concept, méthode Feynman), *Scénario* (dépanner une situation réelle).
 - **Explication** facultative sous chaque réponse : le pourquoi, un exemple, un piège.
@@ -67,13 +67,14 @@ question;réponse;matière;type;explication
 
 - Séparateur `;` `,` ou tabulation, détecté automatiquement. Guillemets pour les champs qui contiennent le séparateur.
 - Colonnes 3 à 5 facultatives. *matière* : créée si elle n'existe pas. *type* : `question`, `explique` ou `scenario`.
+- Mets les **notions clés** de la réponse en `**gras**` : la correction automatique s'appuie alors sur elles plutôt que de deviner les mots importants.
 - Dans les textes : `` `code` ``, ```` ```bloc de code``` ````, `**gras**`, et `\n` pour un retour à la ligne.
 
 ### Générer un deck depuis un cours
 
 Donne ton cours (PDF) à Claude ou à un autre assistant avec cette consigne, puis importe le fichier obtenu :
 
-> À partir de ce cours, crée des fiches de révision au format CSV `question;réponse;matière;type;explication` (séparateur point-virgule, champs entre guillemets). Une notion par fiche, pas de question oui/non. Environ 60 % de type `question`, 25 % `explique`, 15 % `scenario`. Commandes et ports entre backticks. Uniquement ce qui est dans le cours.
+> À partir de ce cours, crée des fiches de révision au format CSV `question;réponse;matière;type;explication` (séparateur point-virgule, champs entre guillemets). Une notion par fiche, pas de question oui/non. Environ 60 % de type `question`, 25 % `explique`, 15 % `scenario`. Commandes et ports entre backticks. Dans chaque réponse, mets 2 à 5 notions clés en **gras** (avec des doubles astérisques). Uniquement ce qui est dans le cours.
 
 ## Brancher une IA plus tard (facultatif)
 
