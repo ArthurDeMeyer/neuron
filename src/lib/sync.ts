@@ -112,7 +112,7 @@ export function startSync() {
 
 export async function signIn(email: string) {
   if (!supabase) throw new Error('Synchro non configurée.');
-  const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin } });
+  const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin + import.meta.env.BASE_URL } });
   if (error) throw error;
 }
 export async function signOut() { await supabase?.auth.signOut(); }
