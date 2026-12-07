@@ -1,0 +1,246 @@
+import { useMemo, useRef, useState } from 'react';
+import { CARD_TYPES, COLORS, type Card, type CardType, type Deck, type Settings } from '../lib/db';
+import { parseCSV, toCSV } from '../lib/csv';
+import * as store from '../lib/store';
+import { currentEmail, signIn, signOut, syncConfigured, syncNow } from '../lib/sync';
+import { useSyncStatus } from '../lib/hooks';
+import { ConfirmButton, Modal, useToast } from './ui';
+
+/* ---------- carte : création / modification ---------- */
+export function CardDialog({ decks, deckId, card, onClose }: { decks: Deck[]; deckId?: string; card?: Card; onClose: () => void }) {
+  const toast = useToast();
+  const last = localStorage.getItem('neuron-last-deck');
+  const [target, setTarget] = useState(card?.deckId ?? deckId ?? (decks.some((d) => d.id === last) ? last! : decks[0]?.id));
+  const [t, setT] = useState<CardType>(card?.t ?? 'qa');
+  const [q, setQ] = useState(card?.q ?? '');
+  const [a, setA] = useState(card?.a ?? '');
+  const [x, setX] = useState(card?.x ?? '');
+  const qRef = useRef<HTMLTextAreaElement>(null);
+
+  const save = async () => {
+    if (!q.trim() || !a.trim()) { toast(!q.trim() ? 'Écris une question.' : 'Écris une réponse.'); return; }
+    if (card) { await store.updateCard(card.id, { q: q.trim(), a: a.trim(), x: x.trim(), t, deckId: target }); toast('Carte enregistrée'); onClose(); return; }
+    if (!target) return;
+    await store.addCard(target, { q, a, x, t });
+    localStorage.setItem('neuron-last-deck', target);
+    setQ(''); setA(''); setX(''); qRef.current?.focus();
+    toast(`Carte ajoutée à « ${decks.find((d) => d.id === target)?.name ?? ''} »`);
+  };
+
+  return (
+    <Modal title={card ? 'Modifier la carte' : 'Nouvelle carte'} onClose={onClose}>
+      <form className="fld" style={{ gap: 14 }} onSubmit={(e) => { e.preventDefault(); void save(); }}
+        onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void save(); } }}>
+        <div className="row" style={{ alignItems: 'stretch' }}>
+          <div className="fld" style={{ flex: '1 1 200px' }}>
+            <label htmlFor="c-deck">Matière</label>
+            <select id="c-deck" className="in" value={target} onChange={(e) => setTarget(e.target.value)}>
+              {decks.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select>
+          </div>
+          <div className="fld" style={{ flex: '1 1 200px' }}>
+            <label htmlFor="c-type">Type de carte</label>
+            <select id="c-type" className="in" value={t} onChange={(e) => setT(e.target.value as CardType)}>
+              {(Object.keys(CARD_TYPES) as CardType[]).map((k) => <option key={k} value={k}>{CARD_TYPES[k].label} : {CARD_TYPES[k].hint}</option>)}
+            </select>
+          </div>
+        </div>
+        <div className="fld">
+          <label htmlFor="c-q">Question</label>
+          <textarea id="c-q" ref={qRef} className="in" rows={3} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ex : Quel port utilise LDAPS ?" />
+        </div>
+        <div className="fld">
+          <label htmlFor="c-a">Réponse</label>
+          <textarea id="c-a" className="in" rows={3} value={a} onChange={(e) => setA(e.target.value)} placeholder="Ex : `636/TCP`" />
+          <span className="hint">`commande` et **gras** sont mis en forme. Ctrl+Entrée pour valider.</span>
+        </div>
+        <div className="fld">
+          <label htmlFor="c-x">Explication (facultatif)</label>
+          <textarea id="c-x" className="in" rows={2} value={x} onChange={(e) => setX(e.target.value)} placeholder="Le pourquoi, un exemple, un piège à éviter…" />
+        </div>
+        <div className="row end">
+          {card && <><ConfirmButton label="Supprimer" confirmLabel="Confirmer la suppression" onConfirm={async () => { await store.deleteCard(card.id); toast('Carte supprimée'); onClose(); }} /><span style={{ flex: 1 }} /></>}
+          <button type="button" className="btn" onClick={onClose}>{card ? 'Annuler' : 'Fermer'}</button>
+          <button type="submit" className="btn pri">{card ? 'Enregistrer' : 'Ajouter'}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/* ---------- matière ---------- */
+export function DeckDialog({ deck, count, onClose, onCreated, onDeleted }: { deck?: Deck; count: number; onClose: () => void; onCreated?: (id: string) => void; onDeleted?: () => void }) {
+  const toast = useToast();
+  const [name, setName] = useState(deck?.name ?? '');
+  const [color, setColor] = useState(deck?.color ?? COLORS[count % COLORS.length]);
+  const save = async () => {
+    if (!name.trim()) { toast('Donne un nom à la matière.'); return; }
+    if (deck) { await store.updateDeck(deck.id, { name: name.trim(), color }); onClose(); }
+    else { const id = await store.createDeck(name, color); onClose(); onCreated?.(id); }
+  };
+  return (
+    <Modal title={deck ? 'Modifier la matière' : 'Nouvelle matière'} onClose={onClose}>
+      <form className="fld" style={{ gap: 14 }} onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <div className="fld">
+          <label htmlFor="d-name">Nom</label>
+          <input id="d-name" className="in" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex : Réseau, Linux, Active Directory" />
+        </div>
+        <div className="fld">
+          <span className="lab">Couleur</span>
+          <div className="colors">
+            {COLORS.map((c) => <button type="button" key={c} style={{ background: c }} aria-label={`Couleur ${c}`} aria-pressed={c === color} onClick={() => setColor(c)} />)}
+          </div>
+        </div>
+        <div className="row end">
+          {deck && <><ConfirmButton label="Supprimer la matière" confirmLabel="Supprimer aussi ses cartes ?" onConfirm={async () => { await store.deleteDeck(deck.id); toast('Matière supprimée'); onClose(); onDeleted?.(); }} /><span style={{ flex: 1 }} /></>}
+          <button type="button" className="btn" onClick={onClose}>Annuler</button>
+          <button type="submit" className="btn pri">{deck ? 'Enregistrer' : 'Créer'}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/* ---------- import CSV ---------- */
+export function ImportDialog({ decks, deckId, onClose, onDone }: { decks: Deck[]; deckId?: string; onClose: () => void; onDone: (deckIds: string[]) => void }) {
+  const toast = useToast();
+  const [text, setText] = useState('');
+  const [target, setTarget] = useState(deckId ?? decks[0]?.id ?? '__new');
+  const [newName, setNewName] = useState('');
+  const rows = useMemo(() => parseCSV(text), [text]);
+  const needsDeck = rows.some((r) => !r.deck);
+
+  const run = async () => {
+    let def: string | null = target !== '__new' && decks.some((d) => d.id === target) ? target : null;
+    if (!def && needsDeck) {
+      if (!newName.trim()) { toast('Choisis ou nomme une matière.'); return; }
+      def = await store.findOrCreateDeck(newName);
+    }
+    const res = await store.importRows(rows, def);
+    toast(`${res.count} carte${res.count > 1 ? 's' : ''} importée${res.count > 1 ? 's' : ''}`);
+    onClose(); onDone(res.deckIds);
+  };
+
+  return (
+    <Modal title="Importer des cartes" onClose={onClose}>
+      <div className="fld">
+        <label htmlFor="i-text">Colle ton CSV ou choisis un fichier</label>
+        <textarea id="i-text" className="in mono" rows={6} value={text} onChange={(e) => setText(e.target.value)}
+          placeholder={'question;réponse;matière;type;explication\nQuel port utilise LDAPS ?;`636/TCP`;Active Directory;question;LDAP chiffré en TLS'} />
+        <input type="file" className="in" accept=".csv,.tsv,.txt,text/csv,text/plain" aria-label="Fichier CSV"
+          onChange={async (e) => { const f = e.target.files?.[0]; if (f) setText(await f.text()); }} />
+        <span className="hint">Séparateur ; , ou tabulation détecté tout seul. Colonnes 3 à 5 facultatives : matière (créée si besoin), type (question, explique, scenario), explication.</span>
+      </div>
+      {needsDeck && (
+        <div className="fld">
+          <label htmlFor="i-deck">Matière par défaut</label>
+          <select id="i-deck" className="in" value={target} onChange={(e) => setTarget(e.target.value)}>
+            {decks.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            <option value="__new">+ Nouvelle matière…</option>
+          </select>
+          {target === '__new' && <input className="in" aria-label="Nom de la nouvelle matière" placeholder="Nom de la nouvelle matière" value={newName} onChange={(e) => setNewName(e.target.value)} />}
+        </div>
+      )}
+      <div className="preview">
+        {rows.length ? <><b>{rows.length} carte{rows.length > 1 ? 's' : ''} détectée{rows.length > 1 ? 's' : ''}</b>{rows.slice(0, 3).map((r, i) => <div key={i}>{r.q} → {r.a}{r.deck ? ` [${r.deck}]` : ''}</div>)}</> : 'Aucune carte détectée pour l’instant.'}
+      </div>
+      <div className="row end">
+        <button className="btn" onClick={onClose}>Annuler</button>
+        <button className="btn pri" disabled={!rows.length} onClick={() => void run()}>{rows.length ? `Importer ${rows.length} carte${rows.length > 1 ? 's' : ''}` : 'Importer'}</button>
+      </div>
+    </Modal>
+  );
+}
+
+/* ---------- export d'une matière ---------- */
+export function ExportDialog({ deck, cards, onClose }: { deck: Deck; cards: Card[]; onClose: () => void }) {
+  const toast = useToast();
+  const csv = useMemo(() => toCSV(cards.map((c) => ({ q: c.q, a: c.a, deck: deck.name, t: c.t, x: c.x }))), [cards, deck.name]);
+  const download = () => {
+    const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a'); a.href = url; a.download = `${deck.name}.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  return (
+    <Modal title={`Exporter « ${deck.name} »`} onClose={onClose}>
+      <textarea className="in mono" rows={8} readOnly value={csv} aria-label="CSV" />
+      <div className="row end">
+        <button className="btn" onClick={onClose}>Fermer</button>
+        <button className="btn" onClick={() => navigator.clipboard.writeText(csv).then(() => toast('CSV copié'), () => toast('Copie impossible'))}>Copier</button>
+        <button className="btn pri" onClick={download}>Télécharger</button>
+      </div>
+    </Modal>
+  );
+}
+
+/* ---------- réglages, compte et sauvegarde ---------- */
+export function SettingsDialog({ settings, onClose }: { settings: Settings; onClose: () => void }) {
+  const toast = useToast();
+  const sync = useSyncStatus();
+  const [newPerDay, setNewPerDay] = useState(settings.newPerDay);
+  const [typeAnswer, setTypeAnswer] = useState(settings.typeAnswer);
+  const [retention, setRetention] = useState(settings.retention);
+  const [email, setEmail] = useState('');
+  const [sent, setSent] = useState(false);
+
+  const save = async () => {
+    await store.saveSettings({ newPerDay: Math.max(0, Math.min(500, Math.round(newPerDay) || 0)), typeAnswer, retention });
+    toast('Réglages enregistrés'); onClose();
+  };
+  const backup = async () => {
+    const url = URL.createObjectURL(new Blob([await store.exportBackup()], { type: 'application/json' }));
+    const a = document.createElement('a'); a.href = url; a.download = `neuron-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  return (
+    <Modal title="Réglages" onClose={onClose}>
+      <div className="fld">
+        <label htmlFor="s-new">Nouvelles cartes par jour</label>
+        <input id="s-new" className="in" type="number" min={0} max={500} inputMode="numeric" value={newPerDay} onChange={(e) => setNewPerDay(+e.target.value)} />
+        <span className="hint">Entre 10 et 30, c’est l’idéal : trop de nouvelles cartes aujourd’hui, c’est une montagne de révisions dans une semaine.</span>
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={typeAnswer} onChange={(e) => setTypeAnswer(e.target.checked)} />
+        <span><b>Écrire ma réponse avant de la voir</b><br /><span className="hint">Recommandé : c’est le rappel actif qui fait progresser.</span></span>
+      </label>
+      <div className="fld">
+        <label htmlFor="s-ret">Objectif de mémorisation : {Math.round(retention * 100)} %</label>
+        <input id="s-ret" type="range" min={0.8} max={0.95} step={0.01} value={retention} onChange={(e) => setRetention(+e.target.value)} />
+        <span className="hint">90 % par défaut. Plus haut = tu retiens mieux mais tu révises plus souvent.</span>
+      </div>
+
+      <div className="fld">
+        <span className="lab">Synchro téléphone / PC</span>
+        {!syncConfigured && <div className="preview">Synchro non configurée : tes fiches restent sur cet appareil. Voir le README pour brancher Supabase (gratuit).</div>}
+        {syncConfigured && sync.state === 'signed-out' && (sent
+          ? <div className="preview">Lien envoyé à {email}. Ouvre-le sur cet appareil pour te connecter.</div>
+          : <form className="row" onSubmit={async (e) => { e.preventDefault(); try { await signIn(email.trim()); setSent(true); } catch (err) { toast(err instanceof Error ? err.message : 'Envoi impossible'); } }}>
+              <input className="in" style={{ flex: '1 1 220px' }} type="email" required placeholder="ton@email.fr" aria-label="Adresse e-mail" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <button className="btn pri" type="submit">Recevoir un lien de connexion</button>
+            </form>)}
+        {syncConfigured && sync.state !== 'signed-out' && (
+          <div className="row">
+            <span className="hint" style={{ flex: 1 }}>Connecté : {currentEmail()}{sync.last ? ` · dernière synchro ${new Date(sync.last).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : ''}{sync.state === 'error' ? ` · erreur : ${sync.error}` : ''}</span>
+            <button className="btn sm" onClick={() => void syncNow()}>Synchroniser</button>
+            <button className="btn sm" onClick={() => void signOut()}>Se déconnecter</button>
+          </div>
+        )}
+      </div>
+
+      <div className="fld">
+        <span className="lab">Sauvegarde</span>
+        <div className="row">
+          <button className="btn sm" onClick={() => void backup()}>Télécharger une sauvegarde</button>
+          <label className="btn sm">Restaurer…<input type="file" accept=".json,application/json" className="sr"
+            onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { await store.importBackup(await f.text()); toast('Sauvegarde restaurée'); } catch (err) { toast(err instanceof Error ? err.message : 'Fichier invalide'); } }} /></label>
+        </div>
+      </div>
+
+      <div className="row end">
+        <button className="btn" onClick={onClose}>Annuler</button>
+        <button className="btn pri" onClick={() => void save()}>Enregistrer</button>
+      </div>
+    </Modal>
+  );
+}
