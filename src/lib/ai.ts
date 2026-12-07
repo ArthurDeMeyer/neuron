@@ -20,7 +20,7 @@ export interface AiCard { q: string; a: string; x?: string; t: CardType }
 
 export interface AiProvider {
   name: string;
-  gradeAnswer?(input: { q: string; expected: string; typed: string; type: CardType; keyPoints: string[]; explanation?: string }, signal?: AbortSignal): Promise<AiVerdict>;
+  gradeAnswer?(input: { q: string; expected: string; typed: string; type: CardType; keyPoints: string[]; explicit?: boolean; explanation?: string }, signal?: AbortSignal): Promise<AiVerdict>;
   generateCards?(input: { text: string; deckName: string; count: number }): Promise<AiCard[]>;
 }
 

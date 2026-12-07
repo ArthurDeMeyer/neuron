@@ -53,7 +53,7 @@ export function Review({ data, initialQueue, mode, onExit, onStats }: { data: Da
     if (!navigator.onLine) { setAi({ error: 'Hors ligne : correction IA indisponible, utilise la checklist.' }); return; }
     const ctl = new AbortController();
     setAi('wait');
-    provider.gradeAnswer({ q: card.q, expected: card.a, typed, type: card.t, keyPoints: extractKeywords(card.a).list, explanation: card.x }, ctl.signal)
+    provider.gradeAnswer({ q: card.q, expected: card.a, typed, type: card.t, keyPoints: extractKeywords(card.a).list, explicit: extractKeywords(card.a).explicit, explanation: card.x }, ctl.signal)
       .then((v) => { setAi(v); if (openEnded) setChecked(v.covered); })
       .catch((e) => {
         if ((e as Error)?.name === 'AbortError') return;
@@ -67,7 +67,8 @@ export function Review({ data, initialQueue, mode, onExit, onStats }: { data: Da
   }, [shown, card?.id, provider, aiTry]); // eslint-disable-line react-hooks/exhaustive-deps
   const aiOk = ai && ai !== 'wait' && 'verdict' in ai ? ai : null;
 
-  const toGrade = (r: number) => (r >= 0.85 ? 3 : r >= 0.5 ? 2 : 1);
+  // Généreux : la réponse de référence est plus complète que ce qu’on attend vraiment
+  const toGrade = (r: number) => (r >= 0.6 ? 3 : r >= 0.3 ? 2 : 1);
   const suggested = aiOk ? aiOk.suggestedGrade : openEnded
     ? (points.length >= 2 ? toGrade(checked.length / points.length) : -1)
     : (match && match.keywords.length >= 2 ? toGrade(match.ratio) : -1);
@@ -163,13 +164,13 @@ export function Review({ data, initialQueue, mode, onExit, onStats }: { data: Da
           {shown && (
             <>
               {typed.trim() && <div className="block"><span className="lbl">Ta réponse</span>{typed}</div>}
-              <div className="block answer"><span className="lbl">Réponse attendue</span><Rich text={card.a} /></div>
+              <div className="block answer"><span className="lbl">Réponse de référence</span><Rich text={card.a} /></div>
               {ai === 'wait' && <div className="block ai" aria-live="polite"><span className="lbl">Correction IA</span><span className="hint">Gemini relit ta réponse…</span></div>}
               {aiOk && (
                 <div className={`block ai ${aiOk.verdict}`} aria-live="polite">
                   <span className="lbl">Correction IA · {aiOk.verdict === 'juste' ? 'Juste' : aiOk.verdict === 'partiel' ? 'Partiellement juste' : 'À revoir'}</span>
                   {aiOk.feedback}
-                  {aiOk.missing.length > 0 && <ul>{aiOk.missing.map((m) => <li key={m}>{m}</li>)}</ul>}
+                  {aiOk.missing.length > 0 && <div className="more"><span className="lbl">Pour aller plus loin</span><ul>{aiOk.missing.map((m) => <li key={m}>{m}</li>)}</ul></div>}
                 </div>
               )}
               {ai && ai !== 'wait' && 'error' in ai && (
@@ -181,7 +182,7 @@ export function Review({ data, initialQueue, mode, onExit, onStats }: { data: Da
               )}
               {openEnded && points.length > 0 && (
                 <div className="kw">
-                  <span className="lbl">Points clés : coche ceux que tu as couverts, même avec tes mots</span>
+                  <span className="lbl">L’essentiel : coche ce que tu as dit, même avec tes mots (le reste de la réponse, c’est du bonus)</span>
                   <div className="checks">
                     {points.map((k) => {
                       const on = checked.includes(k);

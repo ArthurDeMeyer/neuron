@@ -126,28 +126,36 @@ async function withFallback<T>(key: string, run: (model: string) => Promise<T>, 
 
 const gemini: AiProvider = {
   name: 'Gemini',
-  async gradeAnswer({ q, expected, typed, type, keyPoints, explanation }, signal) {
+  async gradeAnswer({ q, expected, typed, type, keyPoints, explicit, explanation }, signal) {
     const key = getGeminiKey();
     if (!key) throw new GeminiError('Pas de clé Gemini.', 'key');
     const prompt = [
-      'Tu es un formateur exigeant mais bienveillant en administration systèmes, réseaux et cybersécurité.',
-      'Un apprenant révise une fiche. Corrige sa réponse sur le FOND, pas sur l’orthographe ni le style.',
-      'Accepte toute formulation équivalente et correcte, même très différente de la réponse attendue ou incomplète dans la forme.',
-      type === 'qa' ? 'Fiche de type Question : la réponse doit contenir l’information précise demandée.'
-        : `Fiche de type ${CARD_TYPES[type].label} : on attend une explication ou une démarche ; juge si les idées essentielles sont là.`,
+      'Tu es un formateur bienveillant en administration systèmes, réseaux et cybersécurité. Un apprenant révise une fiche.',
+      'PRINCIPE : la « réponse attendue » est une réponse de RÉFÉRENCE, souvent plus complète que ce qu’on dit à l’oral. Ce n’est PAS une liste à cocher.',
+      'Tu juges uniquement si l’apprenant a compris L’ESSENTIEL : 1 à 3 idées centrales, celles qu’un professionnel donnerait spontanément.',
+      'Tout le reste (exemples, cas d’usage, protocoles cités en passant, détails, listes) est du BONUS : son absence ne baisse JAMAIS le verdict.',
+      'Accepte toute formulation, mots du quotidien, ordre différent, approximation correcte. Ignore orthographe et style.',
+      explicit && keyPoints.length
+        ? `Idées essentielles (marquées par l’auteur de la fiche) : ${keyPoints.map((k) => `"${k}"`).join(', ')}. Si l’apprenant en exprime la majorité avec ses mots, c’est "juste".`
+        : 'Repère toi-même les 1 à 3 idées essentielles de la réponse de référence.',
+      type === 'qa' ? 'Fiche Question : l’information précise demandée doit être là (le reste est bonus).'
+        : `Fiche ${CARD_TYPES[type].label} : on attend l’idée générale ou la démarche, pas une récitation.`,
       '',
       `Question : ${q}`,
-      `Réponse attendue : ${expected}`,
+      `Réponse de référence : ${expected}`,
       explanation ? `Contexte pour le correcteur : ${explanation}` : '',
-      keyPoints.length ? `Points clés (recopie exactement ceux qui sont couverts dans "covered") : ${keyPoints.map((k) => `"${k}"`).join(', ')}` : '',
       `Réponse de l’apprenant : """${typed}"""`,
       '',
+      'Barème :',
+      '- "juste" si l’idée centrale est là et qu’il n’y a pas d’erreur grave, même s’il manque des détails (environ 70 % de l’essentiel suffit).',
+      '- "partiel" seulement si une idée ESSENTIELLE manque ou est confuse.',
+      '- "faux" si c’est à côté ou contient une erreur importante.',
       'Réponds en JSON :',
       '- verdict : "juste", "partiel" ou "faux"',
-      '- feedback : 1 à 2 phrases en français, tutoiement, concrètes : ce qui est juste et l’erreur ou l’oubli principal',
-      '- covered : les points clés couverts (texte exact de la liste)',
-      '- missing : 0 à 3 notions manquantes ou fausses, en quelques mots',
-      '- suggestedGrade : 1 = raté (faux ou à côté), 2 = dur (partiel), 3 = bien (juste), 4 = facile (juste, complet et précis)'
+      '- feedback : 1 phrase courte en français, tutoiement, encourageante, qui dit ce qui est juste (et l’erreur s’il y en a une)',
+      keyPoints.length ? `- covered : parmi ces points ${keyPoints.map((k) => `"${k}"`).join(', ')}, ceux que l’apprenant a exprimés même avec d’autres mots (texte exact)` : '- covered : []',
+      '- missing : 0 à 2 compléments utiles « pour aller plus loin », en quelques mots (bonus, pas des fautes). Vide si rien d’important.',
+      '- suggestedGrade : 1 = faux, 2 = partiel, 3 = juste, 4 = juste et précis'
     ].filter(Boolean).join('\n');
 
     const makeBody = (thinking: boolean) => JSON.stringify({

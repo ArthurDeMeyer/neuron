@@ -223,3 +223,5 @@ input[type=range] { accent-color: var(--primary); width: 100%; min-height: 32px;
 
 .ai-err { display: grid; gap: 6px; justify-items: start; }
 .mono-detail { font-family: var(--mono); font-size: 12px; opacity: .8; overflow-wrap: anywhere; }
+.block.ai .more { margin-top: 8px; opacity: .85; }
+.block.ai .more ul { margin: 4px 0 0; }
