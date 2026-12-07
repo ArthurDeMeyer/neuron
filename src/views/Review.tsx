@@ -54,7 +54,14 @@ export function Review({ data, initialQueue, mode, onExit, onStats }: { data: Da
     setAi('wait');
     provider.gradeAnswer({ q: card.q, expected: card.a, typed, type: card.t, keyPoints: extractKeywords(card.a).list, explanation: card.x }, ctl.signal)
       .then((v) => { setAi(v); if (openEnded) setChecked(v.covered); })
-      .catch((e) => { if ((e as Error)?.name !== 'AbortError') setAi({ error: (e as Error)?.message || 'Correction IA indisponible.' }); });
+      .catch((e) => {
+        if ((e as Error)?.name === 'AbortError') return;
+        const kind = (e as { kind?: string })?.kind;
+        // Pas de message bloquant : on bascule discrètement sur la checklist
+        setAi({ error: kind === 'key' ? 'Clé Gemini refusée : vérifie-la dans les Réglages. En attendant, coche les points clés.'
+          : kind === 'quota' ? 'Quota Gemini atteint pour le moment : coche les points clés toi-même.'
+          : 'Correction IA indisponible pour le moment : coche les points clés toi-même.' });
+      });
     return () => ctl.abort();
   }, [shown, card?.id, provider]); // eslint-disable-line react-hooks/exhaustive-deps
   const aiOk = ai && ai !== 'wait' && 'verdict' in ai ? ai : null;

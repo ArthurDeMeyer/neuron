@@ -240,6 +240,15 @@ export function SettingsDialog({ settings, onClose }: { settings: Settings; onCl
         </div>
       </div>
 
+      <div className="fld">
+        <span className="lab">Remise à zéro</span>
+        <span className="hint">« Recommencer » garde tes cartes mais efface leur progression, l’historique et la série. « Tout supprimer » efface aussi tes matières et tes cartes. Les deux s’appliquent à tous tes appareils synchronisés, sans retour possible : télécharge une sauvegarde avant si tu as un doute.</span>
+        <div className="row">
+          <ConfirmButton label="Recommencer à zéro" confirmLabel="Oui, effacer la progression" onConfirm={async () => { await store.resetProgress(); toast('Progression et série remises à zéro'); onClose(); }} />
+          <ConfirmButton label="Tout supprimer" confirmLabel="Oui, tout supprimer" onConfirm={async () => { await store.deleteEverything(); toast('Tout a été supprimé'); onClose(); }} />
+        </div>
+      </div>
+
       <div className="row end">
         <button className="btn" onClick={onClose}>Annuler</button>
         <button className="btn pri" onClick={() => void save()}>Enregistrer</button>

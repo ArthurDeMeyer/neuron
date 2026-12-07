@@ -121,6 +121,28 @@ export async function restoreCard(prev: Card, logId?: string) {
   changed();
 }
 
+/* ---------- remise à zéro ---------- */
+/** Garde les cartes mais efface leur progression, l'historique et donc la série. */
+export async function resetProgress() {
+  await db.transaction('rw', db.cards, db.logs, async () => {
+    const cards = await db.cards.filter((c) => !c.deleted).toArray();
+    await db.cards.bulkPut(cards.map((c) => stamp({ ...c, srs: null, due: 0, lastGrade: -1 })));
+    const logs = await db.logs.filter((l) => !l.deleted).toArray();
+    await db.logs.bulkPut(logs.map((l) => stamp({ ...l, deleted: 1 as const })));
+  });
+  changed();
+}
+/** Supprime tout : matières, cartes et historique (les réglages sont gardés). */
+export async function deleteEverything() {
+  await db.transaction('rw', db.decks, db.cards, db.logs, async () => {
+    const del = <T extends { deleted: 0 | 1 }>(arr: T[]) => arr.filter((x) => !x.deleted).map((x) => stamp({ ...x, deleted: 1 as const }));
+    await db.decks.bulkPut(del(await db.decks.toArray()));
+    await db.cards.bulkPut(del(await db.cards.toArray()));
+    await db.logs.bulkPut(del(await db.logs.toArray()));
+  });
+  changed();
+}
+
 /* ---------- sauvegarde complète (JSON) ---------- */
 export async function exportBackup(): Promise<string> {
   const [decks, cards, logs, settings] = await Promise.all([db.decks.toArray(), db.cards.toArray(), db.logs.toArray(), db.settings.toArray()]);

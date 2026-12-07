@@ -9,6 +9,7 @@ import { CARD_TYPES } from './db';
 const API = 'https://generativelanguage.googleapis.com/v1beta';
 const K_KEY = 'neuron-gemini-key';
 const K_MODEL = 'neuron-gemini-model';
+const K_MODELS = 'neuron-gemini-models';
 /** Ordre de préférence : rapide et économe d'abord (largement suffisant pour corriger une fiche). */
 const PREFERRED = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
 
@@ -16,7 +17,7 @@ export const getGeminiKey = () => { try { return localStorage.getItem(K_KEY) ?? 
 export const getGeminiModel = () => { try { return localStorage.getItem(K_MODEL) ?? PREFERRED[0]; } catch { return PREFERRED[0]; } };
 
 export class GeminiError extends Error {
-  constructor(message: string, public kind: 'key' | 'quota' | 'network' | 'other') { super(message); }
+  constructor(message: string, public kind: 'key' | 'quota' | 'busy' | 'network' | 'other') { super(message); }
 }
 
 async function call(path: string, key: string, init?: RequestInit): Promise<unknown> {
@@ -30,6 +31,7 @@ async function call(path: string, key: string, init?: RequestInit): Promise<unkn
   if (res.ok) return res.json();
   const body = await res.json().catch(() => ({})) as { error?: { message?: string; status?: string } };
   const msg = body.error?.message ?? `Erreur ${res.status}`;
+  if (res.status === 503 || res.status === 500 || res.status === 504) throw new GeminiError('Gemini est surchargé en ce moment.', 'busy');
   if (res.status === 429) throw new GeminiError('Quota gratuit de Gemini atteint pour le moment. Réessaie dans une minute (ou demain).', 'quota');
   if (res.status === 400 && /api key/i.test(msg) || res.status === 401 || res.status === 403) throw new GeminiError('Clé Gemini refusée. Vérifie-la dans les Réglages.', 'key');
   throw new GeminiError(msg, 'other');
@@ -57,11 +59,12 @@ export async function connectGemini(key: string): Promise<{ model: string; model
   const model = pickModel(models);
   localStorage.setItem(K_KEY, key.trim());
   localStorage.setItem(K_MODEL, model);
+  localStorage.setItem(K_MODELS, JSON.stringify(models));
   initGemini();
   return { model, models };
 }
 export function setGeminiModel(model: string) { localStorage.setItem(K_MODEL, model); initGemini(); }
-export function disconnectGemini() { localStorage.removeItem(K_KEY); localStorage.removeItem(K_MODEL); setAiProvider(null); }
+export function disconnectGemini() { localStorage.removeItem(K_KEY); localStorage.removeItem(K_MODEL); localStorage.removeItem(K_MODELS); setAiProvider(null); }
 
 const SCHEMA = {
   type: 'OBJECT',
@@ -74,6 +77,44 @@ const SCHEMA = {
   },
   required: ['verdict', 'feedback', 'covered', 'missing', 'suggestedGrade']
 };
+
+const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((res, rej) => {
+  const t = setTimeout(res, ms);
+  signal?.addEventListener('abort', () => { clearTimeout(t); rej(new DOMException('aborted', 'AbortError')); }, { once: true });
+});
+
+/** Modèles de secours : ceux de la clé, dans l'ordre de préférence, sans le modèle principal. */
+async function fallbackModels(key: string, main: string): Promise<string[]> {
+  let models: string[] = [];
+  try { models = JSON.parse(localStorage.getItem(K_MODELS) ?? '[]'); } catch { /* rien */ }
+  if (!models.length) {
+    try { models = await listModels(key); localStorage.setItem(K_MODELS, JSON.stringify(models)); } catch { models = PREFERRED; }
+  }
+  const ordered = [...PREFERRED.filter((m) => models.includes(m)), ...models.filter((m) => /flash/.test(m) && !/preview|exp/.test(m))];
+  return [...new Set(ordered)].filter((m) => m !== main).slice(0, 3);
+}
+
+/**
+ * Gemini renvoie souvent 503 (« modèle très demandé ») : on réessaie le modèle principal
+ * avec une courte attente, puis on bascule sur d'autres modèles Flash gratuits.
+ * Une clé refusée arrête tout de suite.
+ */
+async function withFallback<T>(key: string, run: (model: string) => Promise<T>, signal?: AbortSignal): Promise<T> {
+  const main = getGeminiModel();
+  const attempts: [string, number][] = [[main, 0], [main, 1200]];
+  for (const m of await fallbackModels(key, main)) attempts.push([m, 300]);
+  let last: unknown;
+  for (const [model, wait] of attempts) {
+    if (wait) await sleep(wait, signal);
+    try { return await run(model); }
+    catch (e) {
+      if ((e as Error)?.name === 'AbortError') throw e;
+      if (e instanceof GeminiError && (e.kind === 'key' || e.kind === 'network')) throw e;
+      last = e;
+    }
+  }
+  throw last instanceof GeminiError && last.kind === 'quota' ? last : new GeminiError('Gemini est surchargé en ce moment.', 'busy');
+}
 
 const gemini: AiProvider = {
   name: 'Gemini',
@@ -101,14 +142,12 @@ const gemini: AiProvider = {
       '- suggestedGrade : 1 = raté (faux ou à côté), 2 = dur (partiel), 3 = bien (juste), 4 = facile (juste, complet et précis)'
     ].filter(Boolean).join('\n');
 
-    const data = await call(`models/${encodeURIComponent(getGeminiModel())}:generateContent`, key, {
-      method: 'POST',
-      signal,
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: SCHEMA, maxOutputTokens: 600 }
-      })
-    }) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+    const body = JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: SCHEMA, maxOutputTokens: 600 }
+    });
+    const data = await withFallback(key, (model) => call(`models/${encodeURIComponent(model)}:generateContent`, key, { method: 'POST', signal, body }), signal) as
+      { candidates?: { content?: { parts?: { text?: string }[] } }[] };
 
     const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
     let v: Partial<AiVerdict>;
