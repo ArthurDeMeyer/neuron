@@ -46,7 +46,8 @@ export function Review({ data, initialQueue, mode, onExit, onStats }: { data: Da
   // Correction par IA (si une clé est branchée) : lancée automatiquement quand une réponse écrite est révélée
   const [provider, setProvider] = useState(getAiProvider);
   useEffect(() => onAiProvider(() => setProvider(getAiProvider())), []);
-  const [ai, setAi] = useState<null | 'wait' | AiVerdict | { error: string }>(null);
+  const [ai, setAi] = useState<null | 'wait' | AiVerdict | { error: string; detail?: string }>(null);
+  const [aiTry, setAiTry] = useState(0);
   useEffect(() => {
     if (!shown || !card || !typed.trim() || !provider?.gradeAnswer) return;
     if (!navigator.onLine) { setAi({ error: 'Hors ligne : correction IA indisponible, utilise la checklist.' }); return; }
@@ -56,14 +57,14 @@ export function Review({ data, initialQueue, mode, onExit, onStats }: { data: Da
       .then((v) => { setAi(v); if (openEnded) setChecked(v.covered); })
       .catch((e) => {
         if ((e as Error)?.name === 'AbortError') return;
-        const kind = (e as { kind?: string })?.kind;
+        const { kind, detail } = e as { kind?: string; detail?: string };
         // Pas de message bloquant : on bascule discrètement sur la checklist
         setAi({ error: kind === 'key' ? 'Clé Gemini refusée : vérifie-la dans les Réglages. En attendant, coche les points clés.'
           : kind === 'quota' ? 'Quota Gemini atteint pour le moment : coche les points clés toi-même.'
-          : 'Correction IA indisponible pour le moment : coche les points clés toi-même.' });
+          : 'Correction IA indisponible pour le moment : réessaie, ou coche les points clés toi-même.', detail: detail || (e as Error)?.message });
       });
     return () => ctl.abort();
-  }, [shown, card?.id, provider]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shown, card?.id, provider, aiTry]); // eslint-disable-line react-hooks/exhaustive-deps
   const aiOk = ai && ai !== 'wait' && 'verdict' in ai ? ai : null;
 
   const toGrade = (r: number) => (r >= 0.85 ? 3 : r >= 0.5 ? 2 : 1);
@@ -171,7 +172,13 @@ export function Review({ data, initialQueue, mode, onExit, onStats }: { data: Da
                   {aiOk.missing.length > 0 && <ul>{aiOk.missing.map((m) => <li key={m}>{m}</li>)}</ul>}
                 </div>
               )}
-              {ai && ai !== 'wait' && 'error' in ai && <div className="hint">{ai.error}</div>}
+              {ai && ai !== 'wait' && 'error' in ai && (
+                <div className="ai-err">
+                  <div className="hint">{ai.error}</div>
+                  {ai.detail && <div className="hint mono-detail">Détail : {ai.detail}</div>}
+                  {navigator.onLine && <button type="button" className="btn sm" onClick={() => setAiTry((n) => n + 1)}>Réessayer avec l’IA</button>}
+                </div>
+              )}
               {openEnded && points.length > 0 && (
                 <div className="kw">
                   <span className="lbl">Points clés : coche ceux que tu as couverts, même avec tes mots</span>

@@ -17,7 +17,7 @@ export const getGeminiKey = () => { try { return localStorage.getItem(K_KEY) ?? 
 export const getGeminiModel = () => { try { return localStorage.getItem(K_MODEL) ?? PREFERRED[0]; } catch { return PREFERRED[0]; } };
 
 export class GeminiError extends Error {
-  constructor(message: string, public kind: 'key' | 'quota' | 'busy' | 'network' | 'other') { super(message); }
+  constructor(message: string, public kind: 'key' | 'quota' | 'busy' | 'network' | 'other', public detail = '') { super(message); }
 }
 
 async function call(path: string, key: string, init?: RequestInit): Promise<unknown> {
@@ -31,10 +31,12 @@ async function call(path: string, key: string, init?: RequestInit): Promise<unkn
   if (res.ok) return res.json();
   const body = await res.json().catch(() => ({})) as { error?: { message?: string; status?: string } };
   const msg = body.error?.message ?? `Erreur ${res.status}`;
-  if (res.status === 503 || res.status === 500 || res.status === 504) throw new GeminiError('Gemini est surchargé en ce moment.', 'busy');
-  if (res.status === 429) throw new GeminiError('Quota gratuit de Gemini atteint pour le moment. Réessaie dans une minute (ou demain).', 'quota');
-  if (res.status === 400 && /api key/i.test(msg) || res.status === 401 || res.status === 403) throw new GeminiError('Clé Gemini refusée. Vérifie-la dans les Réglages.', 'key');
-  throw new GeminiError(msg, 'other');
+  const detail = `${res.status} ${msg}`.slice(0, 160);
+  if (res.status === 503 || res.status === 500 || res.status === 504) throw new GeminiError('Gemini est surchargé en ce moment.', 'busy', `surchargé (${res.status})`);
+  if (res.status === 429) throw new GeminiError('Quota gratuit de Gemini atteint pour le moment. Réessaie dans une minute (ou demain).', 'quota', 'quota atteint (429)');
+  if (res.status === 400 && /api key/i.test(msg) || res.status === 401 || res.status === 403) throw new GeminiError('Clé Gemini refusée. Vérifie-la dans les Réglages.', 'key', detail);
+  if (res.status === 404) throw new GeminiError(msg, 'other', 'modèle introuvable (404)');
+  throw new GeminiError(msg, 'other', detail);
 }
 
 /** Liste les modèles utilisables avec cette clé (generateContent, texte). */
@@ -101,19 +103,25 @@ async function fallbackModels(key: string, main: string): Promise<string[]> {
  */
 async function withFallback<T>(key: string, run: (model: string) => Promise<T>, signal?: AbortSignal): Promise<T> {
   const main = getGeminiModel();
-  const attempts: [string, number][] = [[main, 0], [main, 1200]];
-  for (const m of await fallbackModels(key, main)) attempts.push([m, 300]);
-  let last: unknown;
+  const attempts: [string, number][] = [[main, 0], [main, 1500]];
+  for (const m of await fallbackModels(key, main)) attempts.push([m, 400]);
+  const reasons: string[] = [];
+  let quota = false;
   for (const [model, wait] of attempts) {
     if (wait) await sleep(wait, signal);
     try { return await run(model); }
     catch (e) {
       if ((e as Error)?.name === 'AbortError') throw e;
       if (e instanceof GeminiError && (e.kind === 'key' || e.kind === 'network')) throw e;
-      last = e;
+      if (e instanceof GeminiError && e.kind === 'quota') quota = true;
+      const why = e instanceof GeminiError ? (e.detail || e.message) : String((e as Error)?.message ?? e);
+      const label = model.replace(/^gemini-/, '');
+      if (!reasons.some((r) => r === `${label} : ${why}`)) reasons.push(`${label} : ${why}`);
     }
   }
-  throw last instanceof GeminiError && last.kind === 'quota' ? last : new GeminiError('Gemini est surchargé en ce moment.', 'busy');
+  const detail = reasons.join(' · ');
+  throw quota ? new GeminiError('Quota gratuit de Gemini atteint pour le moment.', 'quota', detail)
+    : new GeminiError('Gemini n’a pas pu corriger.', 'busy', detail);
 }
 
 const gemini: AiProvider = {
@@ -142,16 +150,33 @@ const gemini: AiProvider = {
       '- suggestedGrade : 1 = raté (faux ou à côté), 2 = dur (partiel), 3 = bien (juste), 4 = facile (juste, complet et précis)'
     ].filter(Boolean).join('\n');
 
-    const body = JSON.stringify({
+    const makeBody = (thinking: boolean) => JSON.stringify({
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: SCHEMA, maxOutputTokens: 600 }
+      generationConfig: {
+        temperature: 0.2, responseMimeType: 'application/json', responseSchema: SCHEMA,
+        // La réflexion des modèles 3.x compte dans maxOutputTokens : on la limite et on laisse de la marge.
+        maxOutputTokens: 4096, ...(thinking ? { thinkingConfig: { thinkingLevel: 'low' } } : {})
+      }
     });
-    const data = await withFallback(key, (model) => call(`models/${encodeURIComponent(model)}:generateContent`, key, { method: 'POST', signal, body }), signal) as
-      { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-
-    const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
+    type Res = { candidates?: { finishReason?: string; content?: { parts?: { text?: string; thought?: boolean }[] } }[]; promptFeedback?: { blockReason?: string } };
+    const runModel = async (model: string): Promise<string> => {
+      const path = `models/${encodeURIComponent(model)}:generateContent`;
+      let data: Res;
+      try { data = await call(path, key, { method: 'POST', signal, body: makeBody(true) }) as Res; }
+      catch (e) {
+        if (e instanceof GeminiError && e.kind === 'other' && /thinking/i.test(e.message)) data = await call(path, key, { method: 'POST', signal, body: makeBody(false) }) as Res;
+        else throw e;
+      }
+      if (data.promptFeedback?.blockReason) throw new GeminiError('Réponse bloquée par Gemini.', 'other', `bloqué (${data.promptFeedback.blockReason})`);
+      const c = data.candidates?.[0];
+      const text = c?.content?.parts?.filter((p) => !p.thought).map((p) => p.text ?? '').join('') ?? '';
+      if (!text.trim()) throw new GeminiError('Réponse vide.', 'other', c?.finishReason === 'MAX_TOKENS' ? 'réponse coupée (MAX_TOKENS)' : `réponse vide (${c?.finishReason ?? '?'})`);
+      try { JSON.parse(text); } catch { throw new GeminiError('Réponse de Gemini illisible.', 'other', c?.finishReason === 'MAX_TOKENS' ? 'réponse coupée (MAX_TOKENS)' : 'JSON illisible'); }
+      return text;
+    };
+    const text = await withFallback(key, runModel, signal);
     let v: Partial<AiVerdict>;
-    try { v = JSON.parse(text); } catch { throw new GeminiError('Réponse de Gemini illisible.', 'other'); }
+    v = JSON.parse(text);
     const g = Number(v.suggestedGrade);
     return {
       verdict: v.verdict === 'juste' || v.verdict === 'faux' ? v.verdict : 'partiel',

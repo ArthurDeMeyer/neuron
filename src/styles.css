@@ -220,3 +220,6 @@ input[type=range] { accent-color: var(--primary); width: 100%; min-height: 32px;
 .preview div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--mute); }
 .toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--surface-3); border: 1px solid var(--border-strong); color: var(--ink); padding: 10px 16px; border-radius: var(--r); font-size: 15px; z-index: 30; box-shadow: 0 16px 40px -12px rgba(0, 0, 0, .7); max-width: 90vw; animation: fade var(--t) var(--ease); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+.ai-err { display: grid; gap: 6px; justify-items: start; }
+.mono-detail { font-family: var(--mono); font-size: 12px; opacity: .8; overflow-wrap: anywhere; }
