@@ -36,8 +36,7 @@ Sans configuration, Neuron stocke tout dans le navigateur (IndexedDB). Pense à 
    VITE_SUPABASE_URL=https://xxxxxxxx.supabase.co
    VITE_SUPABASE_ANON_KEY=ta-cle-anon
    ```
-6. Dans **Authentication › Emails › Magic Link**, ajoute le code au modèle de mail, par exemple `<p>Ton code Neuron : <b>{{ .Token }}</b></p>`. Indispensable pour l'app installée sur l'écran d'accueil d'un iPhone : elle ne partage pas sa connexion avec Safari, donc il faut taper le code dans l'app plutôt que cliquer sur le lien.
-7. Dans l'app : **Réglages › Recevoir un code de connexion**, sur chaque appareil (dans l'app installée), avec le même e-mail.
+6. Dans l'app (navigateur) : **Réglages › Recevoir un lien**, clique le lien, puis **Définir le mot de passe**. Sur les autres appareils, et surtout dans l'app installée sur l'écran d'accueil d'un iPhone (qui ne partage pas la connexion de Safari), connecte-toi avec e-mail + mot de passe.
 
 La clé `anon` est faite pour être publique : la sécurité repose sur les règles RLS du schéma (chacun ne voit que ses données). Sur l'offre gratuite, un projet Supabase inactif 7 jours est mis en pause : il se relance en un clic depuis le tableau de bord.
 

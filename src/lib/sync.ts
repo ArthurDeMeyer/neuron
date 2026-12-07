@@ -120,5 +120,15 @@ export async function verifyCode(email: string, code: string) {
   const { error } = await supabase.auth.verifyOtp({ email, token: code, type: 'email' });
   if (error) throw new Error(/expired|invalid/i.test(error.message) ? 'Code incorrect ou expiré. Redemande un code.' : error.message);
 }
+export async function signInPassword(email: string, password: string) {
+  if (!supabase) throw new Error('Synchro non configurée.');
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) throw new Error(/invalid login/i.test(error.message) ? 'E-mail ou mot de passe incorrect. Définis d’abord un mot de passe depuis un appareil déjà connecté.' : error.message);
+}
+export async function setPassword(password: string) {
+  if (!supabase) throw new Error('Synchro non configurée.');
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) throw new Error(/weak|at least/i.test(error.message) ? 'Mot de passe trop court (6 caractères minimum).' : error.message);
+}
 export async function signOut() { await supabase?.auth.signOut(); }
 export const currentEmail = () => session?.user.email ?? null;

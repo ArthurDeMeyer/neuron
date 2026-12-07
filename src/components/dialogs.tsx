@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { CARD_TYPES, COLORS, type Card, type CardType, type Deck, type Settings } from '../lib/db';
 import { parseCSV, toCSV } from '../lib/csv';
 import * as store from '../lib/store';
-import { currentEmail, signIn, signOut, syncConfigured, syncNow, verifyCode } from '../lib/sync';
+import { currentEmail, setPassword, signIn, signInPassword, signOut, syncConfigured, syncNow, verifyCode } from '../lib/sync';
 import { useSyncStatus } from '../lib/hooks';
 import { connectGemini, disconnectGemini, getGeminiKey, getGeminiModel, listModels, setGeminiModel } from '../lib/gemini';
 import { ConfirmButton, Modal, useToast } from './ui';
@@ -185,6 +185,7 @@ export function SettingsDialog({ settings, onClose }: { settings: Settings; onCl
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
+  const [pw, setPw] = useState('');
 
   const save = async () => {
     await store.saveSettings({ newPerDay: Math.max(0, Math.min(500, Math.round(newPerDay) || 0)), typeAnswer, retention });
@@ -218,16 +219,21 @@ export function SettingsDialog({ settings, onClose }: { settings: Settings; onCl
         {!syncConfigured && <div className="preview">Synchro non configurée : tes fiches restent sur cet appareil. Voir le README pour brancher Supabase (gratuit).</div>}
         {syncConfigured && sync.state === 'signed-out' && (sent
           ? <form style={{ display: "grid", gap: 8, justifyItems: "start" }} onSubmit={async (e) => { e.preventDefault(); setBusy(true); try { await verifyCode(email.trim(), code.replace(/\D/g, '')); toast('Connecté'); } catch (err) { toast(err instanceof Error ? err.message : 'Code refusé'); } finally { setBusy(false); } }}>
-              <span className="hint">Mail envoyé à {email}. Tape ici le code reçu (pratique depuis l’app installée sur l’écran d’accueil), ou clique sur le lien si tu es dans le navigateur.</span>
+              <span className="hint">Mail envoyé à {email}. Clique sur le lien du mail (ou tape le code s’il y en a un), puis définis un mot de passe.</span>
               <div className="row" style={{ width: '100%' }}>
                 <input className="in" style={{ flex: '1 1 160px', fontFamily: 'var(--mono)', letterSpacing: '.2em' }} inputMode="numeric" autoComplete="one-time-code" placeholder="Code" aria-label="Code reçu par mail" value={code} onChange={(e) => setCode(e.target.value)} />
                 <button className="btn pri" type="submit" disabled={busy || code.replace(/\D/g, '').length < 6}>Valider</button>
               </div>
               <button type="button" className="btn sm ghost" onClick={() => { setSent(false); setCode(''); }}>Changer d’adresse ou renvoyer</button>
             </form>
-          : <form className="row" onSubmit={async (e) => { e.preventDefault(); try { await signIn(email.trim()); setSent(true); } catch (err) { toast(err instanceof Error ? err.message : 'Envoi impossible'); } }}>
-              <input className="in" style={{ flex: '1 1 220px' }} type="email" required placeholder="ton@email.fr" aria-label="Adresse e-mail" value={email} onChange={(e) => setEmail(e.target.value)} />
-              <button className="btn pri" type="submit">Recevoir un code de connexion</button>
+          : <form style={{ display: 'grid', gap: 8 }} onSubmit={async (e) => { e.preventDefault(); setBusy(true); try { await signInPassword(email.trim(), pw); toast('Connecté'); setPw(''); } catch (err) { toast(err instanceof Error ? err.message : 'Connexion impossible'); } finally { setBusy(false); } }}>
+              <input className="in" type="email" required autoComplete="email" placeholder="ton@email.fr" aria-label="Adresse e-mail" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <input className="in" type="password" autoComplete="current-password" placeholder="Mot de passe" aria-label="Mot de passe" value={pw} onChange={(e) => setPw(e.target.value)} />
+              <div className="row">
+                <button className="btn pri" type="submit" disabled={busy || !pw}>Se connecter</button>
+                <button className="btn sm ghost" type="button" disabled={!email.trim()} onClick={async () => { try { await signIn(email.trim()); setSent(true); } catch (err) { toast(err instanceof Error ? err.message : 'Envoi impossible'); } }}>Pas de mot de passe ? Recevoir un lien</button>
+              </div>
+              <span className="hint">Première fois : connecte-toi avec le lien, puis définis un mot de passe ici. Ensuite, utilise le mot de passe dans l’app installée sur l’écran d’accueil.</span>
             </form>)}
         {syncConfigured && sync.state !== 'signed-out' && (
           <div className="row">
@@ -235,6 +241,12 @@ export function SettingsDialog({ settings, onClose }: { settings: Settings; onCl
             <button className="btn sm" onClick={() => void syncNow()}>Synchroniser</button>
             <button className="btn sm" onClick={() => void signOut()}>Se déconnecter</button>
           </div>
+        )}
+        {syncConfigured && sync.state !== 'signed-out' && (
+          <form className="row" onSubmit={async (e) => { e.preventDefault(); setBusy(true); try { await setPassword(pw); setPw(''); toast('Mot de passe enregistré'); } catch (err) { toast(err instanceof Error ? err.message : 'Échec'); } finally { setBusy(false); } }}>
+            <input className="in" style={{ flex: '1 1 200px' }} type="password" autoComplete="new-password" minLength={6} placeholder="Nouveau mot de passe" aria-label="Nouveau mot de passe" value={pw} onChange={(e) => setPw(e.target.value)} />
+            <button className="btn sm" type="submit" disabled={busy || pw.length < 6}>Définir le mot de passe</button>
+          </form>
         )}
       </div>
 
