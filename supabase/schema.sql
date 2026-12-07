@@ -37,3 +37,8 @@ create policy "items_select_own" on public.items for select using (auth.uid() = 
 create policy "items_insert_own" on public.items for insert with check (auth.uid() = user_id);
 create policy "items_update_own" on public.items for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "items_delete_own" on public.items for delete using (auth.uid() = user_id);
+
+-- Accès via l'API (les projets Supabase récents ne l'accordent plus automatiquement).
+-- Sans ça : « permission denied for table items ». RLS ci-dessus limite toujours chacun à ses lignes.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on table public.items to authenticated;
