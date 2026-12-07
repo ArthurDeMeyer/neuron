@@ -4,7 +4,7 @@ import { CARD_TYPES, type Card } from '../lib/db';
 import type { Mode } from '../lib/session';
 import { isNew, preview } from '../lib/srs';
 import { fmtDays } from '../lib/dates';
-import { matchAnswer } from '../lib/match';
+import { extractKeywords, matchAnswer } from '../lib/match';
 import * as store from '../lib/store';
 import { Icon, Rich } from '../components/ui';
 
@@ -38,7 +38,14 @@ export function Review({ data, initialQueue, mode, onExit, onStats }: { data: Da
   const intervals = useMemo(() => (card && !practice ? preview(card, data.settings.retention) : null), [card, practice, data.settings.retention]);
   // Suggestion de note seulement pour les questions précises : pour Explique/Scénario, c'est l'apprenant qui juge
   const openEnded = card?.t === 'explain' || card?.t === 'scenario';
-  const suggested = match && !openEnded && match.keywords.length >= 2 ? (match.ratio >= 0.85 ? 3 : match.ratio >= 0.5 ? 2 : 1) : -1;
+  // Explique / Scénario : liste des points clés que l'apprenant coche lui-même (pré-cochés si repérés dans sa réponse)
+  const points = useMemo(() => (card && openEnded ? extractKeywords(card.a).list : []), [card, openEnded]);
+  const [checked, setChecked] = useState<string[]>([]);
+  useEffect(() => { if (shown && openEnded) setChecked(match ? match.found : []); }, [shown, card?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const toGrade = (r: number) => (r >= 0.85 ? 3 : r >= 0.5 ? 2 : 1);
+  const suggested = openEnded
+    ? (points.length >= 2 ? toGrade(checked.length / points.length) : -1)
+    : (match && match.keywords.length >= 2 ? toGrade(match.ratio) : -1);
 
   useEffect(() => { if (!shown && matchMedia('(hover: hover)').matches) tyRef.current?.focus({ preventScroll: true }); }, [idx, shown]);
 
@@ -70,7 +77,7 @@ export function Review({ data, initialQueue, mode, onExit, onStats }: { data: Da
       const el = e.target as HTMLElement;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); void undo(); return; }
       if (el.id === 'typed') { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); reveal(); } else if (e.key === 'Escape') el.blur(); return; }
-      if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && (el as HTMLInputElement).type !== 'checkbox') return;
       if (e.key === 'Escape') { onExit(); return; }
       if (!shown && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); reveal(); return; }
       if (shown && ['1', '2', '3', '4'].includes(e.key)) { e.preventDefault(); void grade(+e.key); }
@@ -94,12 +101,11 @@ export function Review({ data, initialQueue, mode, onExit, onStats }: { data: Da
       <div className="rv">
         {top}
         <div className="done">
-          <div className="stack" style={{ maxWidth: 420, margin: '30px auto' }}>
-            <div className="bristol">
-              <div className="hd"><span>Session terminée</span><span>{done} réponse{done > 1 ? 's' : ''}{fails ? ` · ${fails} raté${fails > 1 ? 's' : ''}` : ''}</span></div>
-              <div className="bd"><div className="big" style={{ color: 'var(--easy)', fontSize: 64 }}>Bravo</div>
-                <div>{practice ? 'Entraînement fini, sans effet sur ton planning.' : 'Ton planning est à jour : chaque carte reviendra au bon moment.'}</div></div>
-            </div>
+          <div className="panel">
+            <div className="eyebrow" style={{ justifyContent: 'center' }}>Session terminée</div>
+            <div className="big" style={{ color: 'var(--success-ink)', fontSize: 72 }}>{done}</div>
+            <div className="lead">carte{done > 1 ? 's' : ''} révisée{done > 1 ? 's' : ''}{fails ? ` · ${fails} raté${fails > 1 ? 's' : ''} en route` : ''}</div>
+            <div className="hint">{practice ? 'Entraînement fini, sans effet sur ton planning.' : 'Ton planning est à jour : chaque carte reviendra au bon moment.'}</div>
           </div>
           <div className="row" style={{ justifyContent: 'center' }}>
             <button className="btn pri" onClick={onExit}>Retour</button>
@@ -114,12 +120,11 @@ export function Review({ data, initialQueue, mode, onExit, onStats }: { data: Da
   return (
     <div className="rv">
       {top}
-      <div className="bristol rcard" onClick={() => { if (!shown && !typeAnswer) reveal(); }}>
-        <div className="hd">
+      <div className="flash" onClick={() => { if (!shown && !typeAnswer) reveal(); }}>
+        <div className="meta">
           <span>{deckName.get(card.deckId)}</span>
-          <span>{mode === 'weak' ? 'Points faibles · ' : mode === 'cram' ? 'Entraînement · ' : isNew(card) ? 'Nouvelle · ' : ''}{T.label}</span>
+          <span className="row" style={{ gap: 6 }}>{mode === 'weak' && <span className="tag due">Point faible</span>}{mode === 'cram' && <span className="tag">Entraînement</span>}{isNew(card) && mode === 'due' && <span className="tag new">Nouvelle</span>}<span className="tag">{T.label}</span></span>
         </div>
-        <div className="bd">
           <div className="qq"><Rich text={card.q} /></div>
           {!shown && T.prompt && <div className="prompt">{T.prompt}</div>}
           {!shown && typeAnswer && (
@@ -132,30 +137,37 @@ export function Review({ data, initialQueue, mode, onExit, onStats }: { data: Da
           {!shown && !typeAnswer && <p className="tip">Réfléchis à la réponse, puis touche la carte.</p>}
           {shown && (
             <>
-              {typed.trim() && <div className="mine"><span className="lbl">Ta réponse</span>{typed}</div>}
-              <div className="aa"><span className="lbl">Réponse attendue</span><Rich text={card.a} /></div>
-              {match && match.keywords.length > 0 && (openEnded ? (
+              {typed.trim() && <div className="block"><span className="lbl">Ta réponse</span>{typed}</div>}
+              <div className="block answer"><span className="lbl">Réponse attendue</span><Rich text={card.a} /></div>
+              {openEnded && points.length > 0 && (
                 <div className="kw">
-                  <b>Points clés à vérifier</b>
-                  <div className="hint" style={{ marginTop: 2 }}>As-tu parlé de ces notions, même avec tes mots ? C’est toi qui juges.</div>
-                  <div className="pills">
-                    {match.keywords.map((k) => <span key={k} className={`pill ${match.found.includes(k) ? 'ok' : 'todo'}`}>{match.found.includes(k) ? '✓ ' : ''}{k}</span>)}
+                  <span className="lbl">Points clés : coche ceux que tu as couverts, même avec tes mots</span>
+                  <div className="checks">
+                    {points.map((k) => {
+                      const on = checked.includes(k);
+                      return (
+                        <label key={k} className={on ? 'on' : undefined}>
+                          <input type="checkbox" checked={on} onChange={() => setChecked((c) => (on ? c.filter((x) => x !== k) : [...c, k]))} />
+                          <span>{k}</span>
+                        </label>
+                      );
+                    })}
                   </div>
                 </div>
-              ) : (
+              )}
+              {!openEnded && match && match.keywords.length > 0 && (
                 <div className="kw">
-                  <b>Mots-clés repérés : {match.found.length} sur {match.keywords.length}</b>
+                  <span className="lbl">Mots-clés repérés : {match.found.length} sur {match.keywords.length}</span>
                   <div className="pills">
                     {match.found.map((k) => <span key={'f' + k} className="pill ok">{k}</span>)}
                     {match.missing.map((k) => <span key={'m' + k} className="pill ko" aria-label={`absent : ${k}`}>{k}</span>)}
                   </div>
                   {match.missing.length > 0 && <div className="hint" style={{ marginTop: 6 }}>Comparaison automatique, sans IA : si tu l’as dit avec d’autres mots, c’est toi qui juges.</div>}
                 </div>
-              ))}
-              {card.x && <div className="why"><span className="lbl">Pour comprendre</span><Rich text={card.x} /></div>}
+              )}
+              {card.x && <div className="block why"><span className="lbl">Pour comprendre</span><Rich text={card.x} /></div>}
             </>
           )}
-        </div>
       </div>
       {!shown ? (
         <>
@@ -171,7 +183,8 @@ export function Review({ data, initialQueue, mode, onExit, onStats }: { data: Da
               </button>
             ))}
           </div>
-          <div className="keys">Note-toi honnêtement : Raté si tu as dû deviner. Touches 1 à 4 · Ctrl+Z pour annuler</div>
+          <div className="sugtxt">{suggested > 0 ? `Note suggérée : ${GRADES[suggested - 1].label}. C’est toi qui décides.` : 'Note-toi honnêtement : Raté si tu as dû deviner.'}</div>
+          <div className="keys">Touches 1 à 4 · Ctrl+Z pour annuler</div>
         </>
       )}
     </div>

@@ -16,7 +16,8 @@ export const CARD_TYPES: Record<CardType, { label: string; hint: string; prompt:
   }
 };
 
-export const COLORS = ['#2753e0', '#d42f45', '#0f7a51', '#b85e00', '#7a3fd1', '#0e7c8c'];
+// Couleurs des matières : toutes lisibles avec du texte blanc (contraste ≥ 4.5:1)
+export const COLORS = ['#7c3aed', '#2563eb', '#047857', '#c2410c', '#be185d', '#0e7490'];
 
 /** Champs communs à tout ce qui se synchronise. */
 interface Synced {

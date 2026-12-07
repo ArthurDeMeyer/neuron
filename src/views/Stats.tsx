@@ -26,7 +26,7 @@ export function Stats({ data, go, study }: { data: Data; go: (p: string) => void
       </div>
 
       <div className="sec"><h2>14 derniers jours</h2></div>
-      <div className="legend"><span><i style={{ background: 'var(--blue)' }} />réussies</span><span><i style={{ background: 'var(--again)' }} />ratées</span></div>
+      <div className="legend"><span><i style={{ background: 'var(--primary)' }} />réussies</span><span><i style={{ background: 'var(--danger)' }} />ratées</span></div>
       <div className="chart" role="img" aria-label="Révisions par jour sur 14 jours">
         {vals.map((v, i) => (
           <div key={days[i]} title={`${days[i]} : ${v[0]} révisions, ${v[1]} ratées`}>

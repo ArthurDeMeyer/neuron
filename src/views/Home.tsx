@@ -42,10 +42,9 @@ export function Home({ data, go, open, study }: { data: Data; go: (p: string) =>
     <>
       <div className="wrap">
         <Header onSettings={() => open('settings')} streakDays={streak(logs)} />
-        <div className="stack">
-          <div className="bristol">
-            <div className="hd"><span>Aujourd’hui</span><span>{date}</span></div>
-            <div className="bd" style={{ paddingTop: 14 }}>
+        <section className="panel hero" aria-label="Révision du jour">
+            <div className="eyebrow"><span>Aujourd’hui</span><span>{date}</span></div>
+            <div style={{ display: 'grid', gap: 12, position: 'relative', zIndex: 1 }}>
               {!ready ? <div className="lead">Chargement de tes fiches…</div>
               : !decks.length ? (
                 <>
@@ -55,19 +54,19 @@ export function Home({ data, go, open, study }: { data: Data; go: (p: string) =>
               ) : todo ? (
                 <>
                   <div className="big">{todo}</div>
-                  <div className="lead">carte{todo > 1 ? 's' : ''} à réviser{c.nw ? ` · dont ${c.nw} nouvelle${c.nw > 1 ? 's' : ''}` : ''}</div>
+                  <div className="lead">carte{todo > 1 ? 's' : ''} à réviser aujourd’hui</div>
+                  <div className="split">{c.due > 0 && <span className="pill">{c.due} à revoir</span>}{c.nw > 0 && <span className="pill p">{c.nw} nouvelle{c.nw > 1 ? 's' : ''}</span>}{weakN > 0 && <span className="pill ko">{weakN} point{weakN > 1 ? 's' : ''} faible{weakN > 1 ? 's' : ''}</span>}</div>
                   <div className="acts"><button className="btn pri" onClick={() => study('due')}>Commencer la révision</button></div>
                 </>
               ) : (
                 <>
-                  <div className="big" style={{ color: 'var(--easy)' }}>0</div>
+                  <div className="big" style={{ color: 'var(--success-ink)' }}>0</div>
                   <div className="lead">Tout est à jour. Reviens demain, ta mémoire bosse pendant ce temps.</div>
                   <div className="acts">{weakN > 0 && <button className="btn" onClick={() => study('weak')}>Points faibles ({weakN})</button>}<button className="btn" onClick={() => study('cram')}>Entraînement libre</button></div>
                 </>
               )}
             </div>
-          </div>
-        </div>
+        </section>
 
         <div className="sec"><h2>Matières</h2><button className="btn sm" onClick={() => open('deck')}><Icon.plus />Nouvelle</button></div>
         {decks.length ? (
@@ -78,7 +77,7 @@ export function Home({ data, go, open, study }: { data: Data; go: (p: string) =>
               const n = k.due + k.nw, m = masteryPct(dc);
               return (
                 <button key={d.id} className="deck" onClick={() => go('deck/' + d.id)}>
-                  <span className="tab" style={{ background: d.color }} />
+                  <span className="ico" style={{ background: d.color }} aria-hidden="true">{d.name.trim().charAt(0).toUpperCase()}</span>
                   <span style={{ flex: 1 }}>
                     <span className="nm">{d.name}</span>
                     <span className="meta">{k.total} carte{k.total > 1 ? 's' : ''} · maîtrise {m} %</span>

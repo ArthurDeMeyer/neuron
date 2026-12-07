@@ -9,14 +9,13 @@ export const Icon = {
   undo: () => <svg width="20" height="20" viewBox="0 0 24 24" strokeWidth="2.2" {...S}><path d="M9 14L4 9l5-5" /><path d="M4 9h10a6 6 0 010 12h-3" /></svg>,
   edit: () => <svg width="20" height="20" viewBox="0 0 24 24" strokeWidth="2" {...S}><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z" /></svg>,
   gear: () => <svg width="20" height="20" viewBox="0 0 24 24" strokeWidth="2" {...S}><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z" /></svg>,
-  flame: () => <svg width="15" height="15" viewBox="0 0 24 24" fill="#d42f45" aria-hidden="true"><path d="M12 2s5 4.6 5 10a5 5 0 01-10 0c0-2.2 1.2-3.8 1.2-3.8S9 11 11 11c0-4 1-9 1-9z" /></svg>,
+  check: () => <svg width="14" height="14" viewBox="0 0 24 24" strokeWidth="3" {...S}><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>,
+  flame: () => <svg width="15" height="15" viewBox="0 0 24 24" fill="#fb923c" aria-hidden="true"><path d="M12 2s5 4.6 5 10a5 5 0 01-10 0c0-2.2 1.2-3.8 1.2-3.8S9 11 11 11c0-4 1-9 1-9z" /></svg>,
   logo: () => (
     <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
-      <rect x="5" y="8" width="24" height="18" rx="3" fill="#c9cdd6" />
-      <rect x="2" y="5" width="24" height="18" rx="3" fill="#fffdf7" stroke="#1b1f2a" strokeWidth="1.5" />
-      <path d="M2.8 10.5h22.4" stroke="#d42f45" strokeWidth="1.6" />
-      <circle cx="10" cy="16.5" r="2.2" fill="#2753e0" /><circle cx="19" cy="14.5" r="1.6" fill="#2753e0" /><circle cx="17" cy="19.5" r="1.4" fill="#2753e0" />
-      <path d="M10 16.5L19 14.5M10 16.5L17 19.5" stroke="#2753e0" strokeWidth="1.2" />
+      <rect width="32" height="32" rx="9" fill="#7c3aed" />
+      <path d="M11 20.5L16 11l5.5 8.5M11 20.5h10.5" stroke="#ede9fe" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <circle cx="16" cy="11" r="2.6" fill="#fff" /><circle cx="11" cy="20.5" r="2.2" fill="#fff" /><circle cx="21.5" cy="20" r="2.2" fill="#fff" />
     </svg>
   )
 };
